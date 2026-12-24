@@ -42,5 +42,18 @@ public sealed class ExifMetadataServiceTests
         Assert.InRange(r.Longitude!.Value, -1.26, -1.24);
     }
 
+    [Fact]
+    public async Task TryExtractAsync_keeps_the_place_when_the_camera_clock_was_never_set()
+    {
+        var photo = PhotoWithPlace();
+        "0000:00:00 00:00:00"u8.CopyTo(photo.AsSpan(photo.AsSpan().IndexOf("2024:04:17 14:30:00"u8)));
+
+        var r = await new ExifMetadataService().TryExtractAsync(new MemoryStream(photo));
+
+        Assert.Null(r.CaptureUtc);
+        Assert.InRange(r.Latitude!.Value, 51.49, 51.51);
+        Assert.InRange(r.Longitude!.Value, -1.26, -1.24);
+    }
+
     internal static byte[] PhotoWithPlace() => Convert.FromBase64String(JpegWithExif);
 }

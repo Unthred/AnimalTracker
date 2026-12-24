@@ -29,12 +29,24 @@ public sealed class JpegOptimizerTests
     }
 
     [Fact]
-    public void Damaged_picture_is_refused()
+    public void Photo_that_was_copied_only_in_part_keeps_that_part()
     {
         using var bitmap = new SKBitmap(200, 200);
-        var half = Encode(bitmap)[..100];
+        bitmap.Erase(SKColors.Red);
+        var whole = bitmap.Encode(SKEncodedImageFormat.Jpeg, 90).ToArray();
 
-        Assert.Throws<InvalidDataException>(() => JpegOptimizer.Optimize(half, maxDimensionPx: 600, quality: 82));
+        var jpeg = JpegOptimizer.Optimize(whole[..(whole.Length * 3 / 4)], maxDimensionPx: 600, quality: 82);
+
+        using var result = SKBitmap.Decode(jpeg);
+        Assert.Equal((200, 200), (result.Width, result.Height));
+        Assert.InRange(result.GetPixel(100, 5).Red, 240, 255);
+        Assert.InRange(result.GetPixel(100, 5).Green, 0, 15);
+    }
+
+    [Fact]
+    public void File_that_is_no_picture_is_refused()
+    {
+        Assert.Throws<InvalidDataException>(() => JpegOptimizer.Optimize("no picture"u8.ToArray(), maxDimensionPx: 600, quality: 82));
     }
 
     private static byte[] Encode(SKBitmap bitmap) => bitmap.Encode(SKEncodedImageFormat.Png, 100).ToArray();

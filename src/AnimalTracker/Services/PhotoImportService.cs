@@ -245,34 +245,8 @@ public sealed class PhotoImportService(
         var savedPhotoIndex = 0;
         foreach (var cluster in clusters)
         {
-            if (cluster.Count == 0)
-                continue;
-
-            var first = cluster.OrderBy(x => x.OccurredAtUtc).First();
-            var last = cluster.OrderByDescending(x => x.OccurredAtUtc).First();
-            var occurredAt = first.OccurredAtUtc;
-            var lat = cluster.Select(x => x.Latitude).FirstOrDefault(x => x is not null);
-            var lng = cluster.Select(x => x.Longitude).FirstOrDefault(x => x is not null);
-            var speciesConf = cluster.Any(x => x.NeedsReview) ? SightingConfidence.Medium : SightingConfidence.High;
-
-            var sighting = await sightings.CreateAsync(
-                occurredAtUtc: occurredAt,
-                speciesId: first.SpeciesId,
-                locationId: locationId,
-                animalId: null,
-                notes: cluster.Count > 1 ? $"Imported burst ({cluster.Count} photos)." : "Imported from photos.",
-                observedUntilUtc: cluster.Count > 1 ? last.OccurredAtUtc : null,
-                latitude: lat,
-                longitude: lng,
-                locationAccuracyMeters: null,
-                behavior: null,
-                speciesConfidence: speciesConf,
-                individualConfidence: null,
-                cancellationToken: cancellationToken);
-
-            createdSightings++;
-            firstSightingId ??= sighting.Id;
-
+            // Stored before the sighting is made, so that no sighting is left without its photo.
+            var stored = new List<(ImportWorkItem Item, StoredPhoto Photo)>();
             foreach (var item in cluster)
             {
                 savedPhotoIndex++;
@@ -285,40 +259,70 @@ public sealed class PhotoImportService(
                     current: savedPhotoIndex - 1,
                     total: workItems.Count);
 
-                await using var photoStream = new MemoryStream(item.SourceBytes, writable: false);
-                var stored = await storage.SaveSightingPhotoFromStreamAsync(
-                    photoStream,
-                    item.OriginalFileName,
-                    "image/jpeg",
-                    MaxPhotoBytes,
-                    cancellationToken);
+                try
+                {
+                    stored.Add((item, await StorePhotoAsync(item, cancellationToken)));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    failed++;
+                    errors.Add($"{item.OriginalFileName}: {ex.Message}");
+                    logger.LogWarning(ex, "Could not store {File}", item.OriginalFileName);
+                    db.PhotoImportItems.Add(ToImportItem(item, batch.Id, PhotoImportItemStatus.Failed, errorMessage: ex.Message));
+                }
+            }
 
+            if (stored.Count == 0)
+                continue;
+
+            var items = stored.Select(x => x.Item).ToList();
+            var first = items.OrderBy(x => x.OccurredAtUtc).First();
+            var last = items.OrderByDescending(x => x.OccurredAtUtc).First();
+            var occurredAt = first.OccurredAtUtc;
+            var lat = items.Select(x => x.Latitude).FirstOrDefault(x => x is not null);
+            var lng = items.Select(x => x.Longitude).FirstOrDefault(x => x is not null);
+            var speciesConf = items.Any(x => x.NeedsReview) ? SightingConfidence.Medium : SightingConfidence.High;
+
+            var sighting = await sightings.CreateAsync(
+                occurredAtUtc: occurredAt,
+                speciesId: first.SpeciesId,
+                locationId: locationId,
+                animalId: null,
+                notes: items.Count > 1 ? $"Imported burst ({items.Count} photos)." : "Imported from photos.",
+                observedUntilUtc: items.Count > 1 ? last.OccurredAtUtc : null,
+                latitude: lat,
+                longitude: lng,
+                locationAccuracyMeters: null,
+                behavior: null,
+                speciesConfidence: speciesConf,
+                individualConfidence: null,
+                cancellationToken: cancellationToken);
+
+            createdSightings++;
+            firstSightingId ??= sighting.Id;
+
+            foreach (var (item, photo) in stored)
+            {
                 db.SightingPhotos.Add(new SightingPhoto
                 {
                     SightingId = sighting.Id,
-                    StoredPath = stored.StoredRelativePath,
-                    OriginalFileName = stored.OriginalFileName,
-                    ContentType = stored.ContentType,
-                    SizeBytes = stored.SizeBytes,
+                    StoredPath = photo.StoredRelativePath,
+                    OriginalFileName = photo.OriginalFileName,
+                    ContentType = photo.ContentType,
+                    SizeBytes = photo.SizeBytes,
                     CreatedAtUtc = DateTime.UtcNow,
-                    ContentSha256Hex = stored.Sha256Hex,
+                    ContentSha256Hex = photo.Sha256Hex,
                     OriginalCaptureUtc = item.ExifCaptureUtc ?? item.OccurredAtUtc,
                     OriginalLatitude = item.Latitude,
                     OriginalLongitude = item.Longitude
                 });
                 photosAttached++;
 
-                db.PhotoImportItems.Add(new PhotoImportItem
-                {
-                    BatchId = batch.Id,
-                    OriginalFileName = item.OriginalFileName,
-                    ContentSha256Hex = item.SourceSha256Hex,
-                    Status = item.NeedsReview ? PhotoImportItemStatus.NeedsReview : PhotoImportItemStatus.Created,
-                    SpeciesId = item.SpeciesId,
-                    CandidateConfidence = item.RecognitionConfidence,
-                    RecognizedLabel = item.RecognizedLabel,
-                    SightingId = sighting.Id
-                });
+                db.PhotoImportItems.Add(ToImportItem(
+                    item,
+                    batch.Id,
+                    item.NeedsReview ? PhotoImportItemStatus.NeedsReview : PhotoImportItemStatus.Created,
+                    sightingId: sighting.Id));
             }
         }
 
@@ -348,6 +352,35 @@ public sealed class PhotoImportService(
             needsReview,
             errors);
     }
+
+    private async Task<StoredPhoto> StorePhotoAsync(ImportWorkItem item, CancellationToken cancellationToken)
+    {
+        await using var photoStream = new MemoryStream(item.SourceBytes, writable: false);
+        return await storage.SaveSightingPhotoFromStreamAsync(
+            photoStream,
+            item.OriginalFileName,
+            "image/jpeg",
+            MaxPhotoBytes,
+            cancellationToken);
+    }
+
+    private static PhotoImportItem ToImportItem(
+        ImportWorkItem item,
+        int batchId,
+        PhotoImportItemStatus status,
+        int? sightingId = null,
+        string? errorMessage = null) => new()
+        {
+            BatchId = batchId,
+            OriginalFileName = item.OriginalFileName,
+            ContentSha256Hex = item.SourceSha256Hex,
+            Status = status,
+            SpeciesId = item.SpeciesId,
+            CandidateConfidence = item.RecognitionConfidence,
+            RecognizedLabel = item.RecognizedLabel,
+            SightingId = sightingId,
+            ErrorMessage = errorMessage
+        };
 
     private static Task ReportProgressAsync(
         Func<PhotoImportProgress, Task>? progress,

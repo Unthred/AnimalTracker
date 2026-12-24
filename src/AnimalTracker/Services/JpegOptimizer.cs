@@ -26,11 +26,15 @@ public static class JpegOptimizer
 
         var bitmap = new SKBitmap(new SKImageInfo(
             codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Premul, SKColorSpace.CreateSrgb()));
-        if (codec.GetPixels(bitmap.Info, bitmap.GetPixels()) == SKCodecResult.Success)
+        // A photo that was copied only in part keeps the part that is there.
+        if (codec.GetPixels(bitmap.Info, bitmap.GetPixels()) is SKCodecResult.Success or SKCodecResult.IncompleteInput)
+        {
+            bitmap.SetImmutable(); // so that drawing it needs no second copy in memory
             return bitmap;
+        }
 
         bitmap.Dispose();
-        throw new InvalidDataException("The image is damaged or incomplete.");
+        throw new InvalidDataException("The image is damaged.");
     }
 
     private static SKSizeI FitWithin(int width, int height, int maxDimensionPx)

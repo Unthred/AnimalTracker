@@ -1,3 +1,4 @@
+using System.Globalization;
 using MetadataExtractor;
 using MetadataExtractor.Formats.Exif;
 
@@ -23,9 +24,7 @@ public sealed class ExifMetadataService
             buffer.Position = 0;
 
             var directories = ImageMetadataReader.ReadMetadata(buffer);
-            var location = directories.OfType<GpsDirectory>().FirstOrDefault() is { } gps && gps.TryGetGeoLocation(out var found)
-                ? found
-                : (GeoLocation?)null;
+            var location = TryReadLocation(directories);
             return new ExifExtractResult(TryParseCaptureUtc(directories), location?.Latitude, location?.Longitude);
         }
         catch
@@ -33,6 +32,14 @@ public sealed class ExifMetadataService
             return new ExifExtractResult(null, null, null);
         }
     }
+
+    private static GeoLocation? TryReadLocation(IReadOnlyList<MetadataExtractor.Directory> directories) =>
+        directories.OfType<GpsDirectory>().FirstOrDefault() is { } gps
+        && gps.TryGetGeoLocation(out var found)
+        && double.IsFinite(found.Latitude)
+        && double.IsFinite(found.Longitude)
+            ? found
+            : null;
 
     private static DateTime? TryParseCaptureUtc(IReadOnlyList<MetadataExtractor.Directory> directories)
     {
@@ -52,23 +59,13 @@ public sealed class ExifMetadataService
         return null;
     }
 
+    // Normally "2024:04:17 14:30:00". A camera whose clock was never set writes zeros, which is no date.
     private static bool TryParseExifDateTime(string raw, out DateTime local)
     {
-        local = default;
+        const int length = 19;
         raw = raw.Trim();
-        // "2024:04:17 14:30:00"
-        if (raw.Length >= 19 && raw[4] == ':' && raw[7] == ':')
-        {
-            var y = int.Parse(raw.AsSpan(0, 4));
-            var mo = int.Parse(raw.AsSpan(5, 2));
-            var d = int.Parse(raw.AsSpan(8, 2));
-            var h = int.Parse(raw.AsSpan(11, 2));
-            var mi = int.Parse(raw.AsSpan(14, 2));
-            var sec = int.Parse(raw.AsSpan(17, 2));
-            local = new DateTime(y, mo, d, h, mi, sec, DateTimeKind.Local);
-            return true;
-        }
-
-        return DateTime.TryParse(raw, out local);
+        return DateTime.TryParseExact(
+                raw[..Math.Min(raw.Length, length)], "yyyy:MM:dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out local)
+            || DateTime.TryParse(raw, out local);
     }
 }
