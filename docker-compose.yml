@@ -1,6 +1,7 @@
 services:
   animaltracker:
-    image: ${ANIMALTRACKER_IMAGE:-ghcr.io/unthred/animaltracker:main}
+    build: .
+    image: ${ANIMALTRACKER_IMAGE:-animaltracker:latest}
     container_name: animaltracker
     restart: unless-stopped
     env_file:

@@ -54,8 +54,8 @@ fi
 echo "==> Pulling latest commits"
 git pull --ff-only origin "$BRANCH"
 
-echo "==> Pulling latest image"
-docker compose pull animaltracker
+echo "==> Building the image"
+docker compose build --pull animaltracker
 
 echo "==> Recreating app container (short downtime cutover)"
 docker compose up -d --no-deps --force-recreate animaltracker

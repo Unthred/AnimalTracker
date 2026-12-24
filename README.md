@@ -23,7 +23,7 @@ dotnet run --project .\src\AnimalTracker\AnimalTracker.csproj
 
 ## Deploy (UnRaid + OPNsense HAProxy)
 
-### Deploy on UnRaid (pull prebuilt image)
+### Deploy on UnRaid (build the image there)
 1. Copy or clone this repo onto UnRaid (for example under `/mnt/user/appdata/animaltracker-src`).
 2. In the repo root, create your environment file:
 
@@ -33,7 +33,7 @@ cp .env.example .env
 
 3. Edit `.env` and set:
 - `APP_PORT` (default `8085`)
-- `ANIMALTRACKER_IMAGE` (default `ghcr.io/unthred/animaltracker:main`)
+- `ANIMALTRACKER_IMAGE` (name of the built image, default `animaltracker:latest`)
 - `DATA_ROOT` (default `./data`, or absolute `/mnt/user/appdata/animaltracker`)
 - optional logging levels:
   - `LOG_LEVEL_DEFAULT`
@@ -60,7 +60,7 @@ bash ./unraid-update.sh
 
 The update script:
 - fast-forwards your repo on UnRaid
-- pulls the latest published image from GHCR
+- builds the image from that code
 - recreates only the `animaltracker` container to minimize downtime
 
 Persisted paths (from `docker-compose.yml`):
