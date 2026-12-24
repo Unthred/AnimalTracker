@@ -36,6 +36,14 @@ if [ ! -f "docker-compose.yml" ]; then
   exit 1
 fi
 
+# A container made by Unraid's own Docker page cannot be replaced by Compose, so stop before anything changes.
+if docker container inspect animaltracker >/dev/null 2>&1 \
+  && [ -z "$(docker container inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' animaltracker)" ]; then
+  echo "ERROR: The animaltracker container was not made by this script (docker compose)." >&2
+  echo "       Update it as described in README.md, 'Container made on Unraid's Docker page'." >&2
+  exit 1
+fi
+
 if [ "${ALLOW_DIRTY:-0}" != "1" ] && [ -n "$(git status --porcelain)" ]; then
   echo "ERROR: Working tree has local changes."
   echo "       Commit/stash first, or run with ALLOW_DIRTY=1."
@@ -53,6 +61,12 @@ fi
 
 echo "==> Pulling latest commits"
 git pull --ff-only origin "$BRANCH"
+
+IMAGE="$(docker compose config --images animaltracker)"
+if docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  echo "==> Keeping the current image as animaltracker:previous"
+  docker image tag "$IMAGE" animaltracker:previous
+fi
 
 echo "==> Building the image"
 docker compose build --pull animaltracker

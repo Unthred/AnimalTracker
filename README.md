@@ -61,7 +61,20 @@ bash ./unraid-update.sh
 The update script:
 - fast-forwards your repo on UnRaid
 - builds the image from that code
+- keeps the image it replaces as `animaltracker:previous`
 - recreates only the `animaltracker` container to minimize downtime
+
+#### Container made on Unraid's Docker page
+The script stops if the container was made there, because Docker Compose cannot replace it. Back up the data folder first, since
+the app updates its database when it starts. Then, in the repo root:
+
+```bash
+git pull --ff-only
+docker tag animaltracker:latest animaltracker:previous
+docker build --pull -t animaltracker:latest .
+```
+
+Then open the container on Unraid's Docker page, choose **Edit** and **Apply**. This recreates it from the new image.
 
 Persisted paths (from `docker-compose.yml`):
 - `${DATA_ROOT}/Data` → `/app/Data` (SQLite DB)
