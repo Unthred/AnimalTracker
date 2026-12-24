@@ -10,8 +10,6 @@
 @using AnimalTracker.Data.Entities
 @using AnimalTracker.Data
 @using System.Linq
-@using SixLabors.ImageSharp
-@using SixLabors.ImageSharp.Metadata.Profiles.Exif
 @inject SightingService Sightings
 @inject SpeciesService Species
 @inject AppSettingsService AppSettings
@@ -20,6 +18,7 @@
 @inject NavigationManager Nav
 @inject ApplicationDbContext Db
 @inject PhotoStorageService Storage
+@inject ExifMetadataService Exif
 @inject AnimalTracker.State.UserPreferencesState Prefs
 @inject IJSRuntime JS
 
@@ -621,31 +620,12 @@ else
             try
             {
                 await using var stream = photo.OpenReadStream(MaxPhotoUploadBytes);
-                var imageInfo = await Image.IdentifyAsync(stream);
-                var exif = imageInfo?.Metadata?.ExifProfile;
-                if (exif is null)
+                var exif = await Exif.TryExtractAsync(stream);
+                if (exif.Latitude is null || exif.Longitude is null)
                     continue;
 
-                if (!exif.TryGetValue(ExifTag.GPSLatitudeRef, out IExifValue<string>? latRefValue))
-                    continue;
-                if (!exif.TryGetValue(ExifTag.GPSLongitudeRef, out IExifValue<string>? lonRefValue))
-                    continue;
-                if (!exif.TryGetValue(ExifTag.GPSLatitude, out IExifValue<Rational[]>? latValue))
-                    continue;
-                if (!exif.TryGetValue(ExifTag.GPSLongitude, out IExifValue<Rational[]>? lonValue))
-                    continue;
-
-                var latRef = latRefValue.Value;
-                var lonRef = lonRefValue.Value;
-                var latRaw = latValue.Value;
-                var lonRaw = lonValue.Value;
-                if (!TryParseGpsCoordinate(latRaw, latRef, out var latitude))
-                    continue;
-                if (!TryParseGpsCoordinate(lonRaw, lonRef, out var longitude))
-                    continue;
-
-                model.Latitude = latitude;
-                model.Longitude = longitude;
+                model.Latitude = exif.Latitude;
+                model.Longitude = exif.Longitude;
                 coordinateMessage = $"Coordinates loaded from photo metadata ({photo.Name}).";
                 return true;
             }
@@ -673,76 +653,6 @@ else
         catch (Exception ex)
         {
             coordinateMessage = $"Could not get device location: {ex.Message}";
-            return false;
-        }
-    }
-
-    private static bool TryParseGpsCoordinate(object? rawValue, string? direction, out double coordinate)
-    {
-        coordinate = 0;
-        if (!TryReadDms(rawValue, out var degrees, out var minutes, out var seconds))
-            return false;
-
-        coordinate = Math.Abs(degrees) + (minutes / 60d) + (seconds / 3600d);
-        if (string.Equals(direction, "S", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(direction, "W", StringComparison.OrdinalIgnoreCase))
-        {
-            coordinate = -coordinate;
-        }
-
-        return true;
-    }
-
-    private static bool TryReadDms(object? rawValue, out double degrees, out double minutes, out double seconds)
-    {
-        degrees = 0;
-        minutes = 0;
-        seconds = 0;
-
-        if (rawValue is not System.Collections.IEnumerable values)
-            return false;
-
-        var parts = new List<double>(3);
-        foreach (var value in values)
-        {
-            if (!TryConvertExifPartToDouble(value, out var numeric))
-                continue;
-
-            parts.Add(numeric);
-            if (parts.Count == 3)
-                break;
-        }
-
-        if (parts.Count < 3)
-            return false;
-
-        degrees = parts[0];
-        minutes = parts[1];
-        seconds = parts[2];
-        return true;
-    }
-
-    private static bool TryConvertExifPartToDouble(object? value, out double numeric)
-    {
-        numeric = 0;
-        if (value is null)
-            return false;
-
-        if (value is Rational rational)
-        {
-            numeric = rational.Denominator == 0
-                ? 0
-                : (double)rational.Numerator / rational.Denominator;
-            return true;
-        }
-
-        try
-        {
-            numeric = Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
-            return true;
-        }
-        catch
-        {
             return false;
         }
     }

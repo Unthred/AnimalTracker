@@ -1,8 +1,5 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Components.Forms;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Processing;
 
 namespace AnimalTracker.Services;
 
@@ -288,47 +285,22 @@ public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAcc
         var bytes = buffer.ToArray();
         var sourceHash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
-        await using var decodeStream = new MemoryStream(bytes, writable: false);
-        Image image;
+        byte[] jpeg;
         try
         {
-            image = await Image.LoadAsync(decodeStream, cancellationToken);
+            jpeg = await Task.Run(
+                () => JpegOptimizer.Optimize(bytes, maxDimensionPx, Math.Clamp(jpegQuality, 40, 95)),
+                cancellationToken);
         }
-        catch (Exception ex)
+        catch (InvalidDataException ex)
         {
             throw new ArgumentException($"Could not read image: {ex.Message}", errorParamName);
-        }
-
-        using var _ = image;
-
-        while (image.Frames.Count > 1)
-            image.Frames.RemoveFrame(1);
-
-        image.Metadata.ExifProfile = null;
-        image.Metadata.IptcProfile = null;
-        image.Metadata.XmpProfile = null;
-
-        var maxSide = Math.Max(image.Width, image.Height);
-        if (maxSide > maxDimensionPx)
-        {
-            image.Mutate(x => x.Resize(new ResizeOptions
-            {
-                Mode = ResizeMode.Max,
-                Size = new Size(maxDimensionPx, maxDimensionPx),
-                Sampler = KnownResamplers.Lanczos3
-            }));
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(absPath)!);
 
         await using var output = new FileStream(absPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 64 * 1024, useAsync: true);
-
-        var encoder = new JpegEncoder
-        {
-            Quality = Math.Clamp(jpegQuality, 40, 95),
-        };
-
-        await image.SaveAsJpegAsync(output, encoder, cancellationToken);
+        await output.WriteAsync(jpeg, cancellationToken);
         await output.FlushAsync(cancellationToken);
 
         var size = output.Length;

@@ -1,6 +1,5 @@
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Metadata.Profiles.Exif;
-using Rational = SixLabors.ImageSharp.Rational;
+using MetadataExtractor;
+using MetadataExtractor.Formats.Exif;
 
 namespace AnimalTracker.Services;
 
@@ -18,29 +17,16 @@ public sealed class ExifMetadataService
 
         try
         {
-            var info = await Image.IdentifyAsync(imageStream, cancellationToken);
-            var exif = info?.Metadata?.ExifProfile;
-            if (exif is null)
-                return new ExifExtractResult(null, null, null);
+            // The reader needs a stream it can move around in; an upload from the browser can only be read forwards.
+            await using var buffer = new MemoryStream();
+            await imageStream.CopyToAsync(buffer, cancellationToken);
+            buffer.Position = 0;
 
-            DateTime? captureUtc = TryParseCaptureUtc(exif);
-
-            double? lat = null;
-            double? lng = null;
-            if (exif.TryGetValue(ExifTag.GPSLatitudeRef, out IExifValue<string>? latRefValue)
-                && exif.TryGetValue(ExifTag.GPSLongitudeRef, out IExifValue<string>? lonRefValue)
-                && exif.TryGetValue(ExifTag.GPSLatitude, out IExifValue<Rational[]>? latValue)
-                && exif.TryGetValue(ExifTag.GPSLongitude, out IExifValue<Rational[]>? lonValue))
-            {
-                if (TryParseGpsCoordinate(latValue.Value, latRefValue.Value, out var la)
-                    && TryParseGpsCoordinate(lonValue.Value, lonRefValue.Value, out var lo))
-                {
-                    lat = la;
-                    lng = lo;
-                }
-            }
-
-            return new ExifExtractResult(captureUtc, lat, lng);
+            var directories = ImageMetadataReader.ReadMetadata(buffer);
+            var location = directories.OfType<GpsDirectory>().FirstOrDefault() is { } gps && gps.TryGetGeoLocation(out var found)
+                ? found
+                : (GeoLocation?)null;
+            return new ExifExtractResult(TryParseCaptureUtc(directories), location?.Latitude, location?.Longitude);
         }
         catch
         {
@@ -48,24 +34,19 @@ public sealed class ExifMetadataService
         }
     }
 
-    private static DateTime? TryParseCaptureUtc(ExifProfile exif)
+    private static DateTime? TryParseCaptureUtc(IReadOnlyList<MetadataExtractor.Directory> directories)
     {
-        if (exif.TryGetValue(ExifTag.DateTimeOriginal, out IExifValue<string>? original) && original?.Value is { Length: > 0 } s1)
+        int[] tagsByPreference =
+        [
+            ExifDirectoryBase.TagDateTimeOriginal,
+            ExifDirectoryBase.TagDateTimeDigitized,
+            ExifDirectoryBase.TagDateTime
+        ];
+        foreach (var tag in tagsByPreference)
         {
-            if (TryParseExifDateTime(s1, out var dt))
-                return DateTime.SpecifyKind(dt, DateTimeKind.Local).ToUniversalTime();
-        }
-
-        if (exif.TryGetValue(ExifTag.DateTimeDigitized, out IExifValue<string>? digitized) && digitized?.Value is { Length: > 0 } s2)
-        {
-            if (TryParseExifDateTime(s2, out var dt))
-                return DateTime.SpecifyKind(dt, DateTimeKind.Local).ToUniversalTime();
-        }
-
-        if (exif.TryGetValue(ExifTag.DateTime, out IExifValue<string>? dtTag) && dtTag?.Value is { Length: > 0 } s3)
-        {
-            if (TryParseExifDateTime(s3, out var dt))
-                return DateTime.SpecifyKind(dt, DateTimeKind.Local).ToUniversalTime();
+            var raw = directories.OfType<ExifDirectoryBase>().Select(d => d.GetString(tag)).FirstOrDefault(v => !string.IsNullOrEmpty(v));
+            if (raw is not null && TryParseExifDateTime(raw, out var local))
+                return DateTime.SpecifyKind(local, DateTimeKind.Local).ToUniversalTime();
         }
 
         return null;
@@ -89,70 +70,5 @@ public sealed class ExifMetadataService
         }
 
         return DateTime.TryParse(raw, out local);
-    }
-
-    private static bool TryParseGpsCoordinate(object? rawValue, string? direction, out double coordinate)
-    {
-        coordinate = 0;
-        if (!TryReadDms(rawValue, out var degrees, out var minutes, out var seconds))
-            return false;
-
-        coordinate = Math.Abs(degrees) + minutes / 60d + seconds / 3600d;
-        if (string.Equals(direction, "S", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(direction, "W", StringComparison.OrdinalIgnoreCase))
-            coordinate = -coordinate;
-
-        return true;
-    }
-
-    private static bool TryReadDms(object? rawValue, out double degrees, out double minutes, out double seconds)
-    {
-        degrees = 0;
-        minutes = 0;
-        seconds = 0;
-
-        if (rawValue is not System.Collections.IEnumerable values)
-            return false;
-
-        var parts = new List<double>(3);
-        foreach (var value in values)
-        {
-            if (!TryConvertExifPartToDouble(value, out var numeric))
-                continue;
-            parts.Add(numeric);
-            if (parts.Count == 3)
-                break;
-        }
-
-        if (parts.Count < 3)
-            return false;
-
-        degrees = parts[0];
-        minutes = parts[1];
-        seconds = parts[2];
-        return true;
-    }
-
-    private static bool TryConvertExifPartToDouble(object? value, out double numeric)
-    {
-        numeric = 0;
-        if (value is null)
-            return false;
-
-        if (value is Rational rational)
-        {
-            numeric = rational.Denominator == 0 ? 0 : (double)rational.Numerator / rational.Denominator;
-            return true;
-        }
-
-        try
-        {
-            numeric = Convert.ToDouble(value, System.Globalization.CultureInfo.InvariantCulture);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
     }
 }

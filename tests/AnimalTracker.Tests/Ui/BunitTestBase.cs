@@ -9,7 +9,7 @@ using Microsoft.JSInterop;
 
 namespace AnimalTracker.Tests.Ui;
 
-public abstract class BunitTestBase : TestContext
+public abstract class BunitTestBase : BunitContext
 {
     protected const string DefaultUserId = "test-ui-user";
 

@@ -21,7 +21,7 @@ public sealed class AdminUsersPageTests : BunitTestBase
         await using var scope = await CreateServiceScopeAsync(makeAdmin: true);
         RegisterServices(scope.ServiceProvider);
 
-        var cut = RenderComponent<Users>();
+        var cut = Render<Users>();
 
         cut.Markup.Contains("All users", StringComparison.OrdinalIgnoreCase);
         cut.Markup.Contains("Admin", StringComparison.OrdinalIgnoreCase);

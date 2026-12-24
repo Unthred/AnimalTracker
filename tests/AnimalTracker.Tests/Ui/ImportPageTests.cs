@@ -21,7 +21,7 @@ public sealed class ImportPageTests : BunitTestBase
         using var scope = CreateServiceScope();
         RegisterRealServices(scope.ServiceProvider);
 
-        var cut = RenderComponent<Import>();
+        var cut = Render<Import>();
 
         cut.Markup.Contains("Import photos", StringComparison.OrdinalIgnoreCase);
         cut.Find("button[type=\"submit\"]").TextContent.Contains("Import", StringComparison.OrdinalIgnoreCase);
@@ -33,7 +33,7 @@ public sealed class ImportPageTests : BunitTestBase
         using var scope = CreateServiceScope();
         RegisterRealServices(scope.ServiceProvider);
 
-        var cut = RenderComponent<Import>();
+        var cut = Render<Import>();
 
         // Trigger submit without selecting files.
         cut.Find("form").Submit();
