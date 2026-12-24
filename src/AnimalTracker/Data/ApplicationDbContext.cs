@@ -17,6 +17,13 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<UserSettings> UserSettings => Set<UserSettings>();
     public DbSet<AppSettings> AppSettings => Set<AppSettings>();
 
+    /// <summary>Forgets what was added but could not be saved. Otherwise every later save on the same page tries it again.</summary>
+    public void ForgetUnsavedAdditions()
+    {
+        foreach (var entry in ChangeTracker.Entries().Where(entry => entry.State == EntityState.Added).ToList())
+            entry.State = EntityState.Detached;
+    }
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

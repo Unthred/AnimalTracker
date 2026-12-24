@@ -107,9 +107,19 @@ public sealed class AdminUserService(
 
     public async Task LockUserAsync(string userId, CancellationToken cancellationToken = default)
     {
+        // Nobody else might be able to unlock it again.
+        if (userId == await currentUser.GetRequiredUserIdAsync(cancellationToken))
+            throw new InvalidOperationException("You can't lock your own account.");
+
         var user = await userManager.FindByIdAsync(userId) ?? throw new InvalidOperationException("User not found.");
         await userManager.SetLockoutEnabledAsync(user, true);
         var result = await userManager.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddYears(100));
+        if (result.Succeeded)
+        {
+            // A lock alone only stops new sign-ins. A new stamp also ends the ones that are open, at their next check.
+            result = await userManager.UpdateSecurityStampAsync(user);
+        }
+
         if (!result.Succeeded)
             throw new InvalidOperationException(string.Join("; ", result.Errors.Select(e => e.Description)));
     }

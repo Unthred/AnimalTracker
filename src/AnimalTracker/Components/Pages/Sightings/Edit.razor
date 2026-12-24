@@ -666,7 +666,7 @@ else
 
         try
         {
-            var files = e.GetMultipleFiles().ToList();
+            var files = e.GetMultipleFiles(e.FileCount).ToList();
             await TryAutoFillCoordinatesAsync(files);
 
             foreach (var file in files)
@@ -682,14 +682,28 @@ else
                     CreatedAtUtc = DateTime.UtcNow,
                     ContentSha256Hex = stored.Sha256Hex
                 });
+                await Db.SaveChangesAsync();
             }
-
-            await Db.SaveChangesAsync();
-            sighting = await Sightings.GetAsync(Id);
         }
         catch (Exception ex)
         {
             uploadError = ex.Message;
+            Db.ForgetUnsavedAdditions();
+        }
+
+        await ReloadAfterUploadAsync();
+    }
+
+    // Also after a failed upload, because the photos before the failed one were saved.
+    private async Task ReloadAfterUploadAsync()
+    {
+        try
+        {
+            sighting = await Sightings.GetAsync(Id);
+        }
+        catch (Exception ex)
+        {
+            uploadError ??= ex.Message;
         }
     }
 

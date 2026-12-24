@@ -248,7 +248,7 @@
 
         <div class="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:flex-wrap sm:justify-end sm:gap-3">
             <UIButton Href="/" Variant="UiButtonVariant.Outline" Class="w-full sm:w-auto">Cancel</UIButton>
-            <UIButton Type="submit" Variant="UiButtonVariant.Primary" Class="w-full sm:w-auto">Save sighting</UIButton>
+            <UIButton Type="submit" Variant="UiButtonVariant.Primary" Class="w-full sm:w-auto" Disabled="@isSaving">Save sighting</UIButton>
         </div>
     </EditForm>
 </UICard>
@@ -282,6 +282,7 @@
     private const long MaxPhotoUploadBytes = 25L * 1024L * 1024L;
     private readonly List<IBrowserFile> selectedPhotos = [];
     private string? uploadError;
+    private bool isSaving;
     private string? locationInlineError;
     private string? coordinateMessage;
     private string? activeSpeciesRegionName;
@@ -343,7 +344,7 @@
     {
         uploadError = null;
         selectedPhotos.Clear();
-        selectedPhotos.AddRange(e.GetMultipleFiles());
+        selectedPhotos.AddRange(e.GetMultipleFiles(e.FileCount));
 
         // Prefer image EXIF GPS; if missing, fall back to device geolocation.
         await TryAutoFillCoordinatesAsync();
@@ -351,14 +352,48 @@
 
     private async Task SaveAsync()
     {
+        if (isSaving)
+            return;
+
+        isSaving = true;
         uploadError = null;
         locationInlineError = null;
-        var locationId = await ResolveLocationIdAsync();
-        var occurredAtUtc = model.GetOccurredAtUtc();
-        var created = await Sightings.CreateAsync(
-            occurredAtUtc: occurredAtUtc,
+        var photos = new List<StoredPhoto>();
+        Sighting? created = null;
+        try
+        {
+            // Stored before the sighting is made, so that trying again after a failed photo does not make a second one.
+            foreach (var file in selectedPhotos)
+                photos.Add(await Storage.SaveSightingPhotoAsync(file));
+
+            created = await CreateSightingAsync();
+            await AttachPhotosAsync(created.Id, photos);
+            Nav.NavigateTo($"/sightings/{created.Id}");
+        }
+        catch (Exception ex)
+        {
+            uploadError = ex.Message;
+            Db.ForgetUnsavedAdditions();
+            if (created is null)
+                DeleteStoredPhotos(photos);
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private void DeleteStoredPhotos(List<StoredPhoto> photos)
+    {
+        foreach (var photo in photos)
+            Storage.TryDeleteStoredFile(photo.StoredRelativePath);
+    }
+
+    private async Task<Sighting> CreateSightingAsync() =>
+        await Sightings.CreateAsync(
+            occurredAtUtc: model.GetOccurredAtUtc(),
             speciesId: model.SpeciesId!.Value,
-            locationId: locationId,
+            locationId: await ResolveLocationIdAsync(),
             animalId: model.AnimalId,
             notes: model.Notes,
             observedUntilUtc: model.GetObservedUntilUtc(),
@@ -369,35 +404,19 @@
             speciesConfidence: model.SpeciesConfidence,
             individualConfidence: model.IndividualConfidence);
 
-        if (selectedPhotos.Count > 0)
+    private async Task AttachPhotosAsync(int sightingId, List<StoredPhoto> photos)
+    {
+        Db.SightingPhotos.AddRange(photos.Select(photo => new SightingPhoto
         {
-            try
-            {
-                foreach (var file in selectedPhotos)
-                {
-                    var stored = await Storage.SaveSightingPhotoAsync(file);
-                    Db.SightingPhotos.Add(new SightingPhoto
-                    {
-                        SightingId = created.Id,
-                        StoredPath = stored.StoredRelativePath,
-                        OriginalFileName = stored.OriginalFileName,
-                        ContentType = stored.ContentType,
-                        SizeBytes = stored.SizeBytes,
-                        CreatedAtUtc = DateTime.UtcNow,
-                        ContentSha256Hex = stored.Sha256Hex
-                    });
-                }
-                await Db.SaveChangesAsync();
-            }
-            catch (Exception ex)
-            {
-                // Sighting is already created; keep user on the page with an error instead of navigating.
-                uploadError = ex.Message;
-                return;
-            }
-        }
-
-        Nav.NavigateTo($"/sightings/{created.Id}");
+            SightingId = sightingId,
+            StoredPath = photo.StoredRelativePath,
+            OriginalFileName = photo.OriginalFileName,
+            ContentType = photo.ContentType,
+            SizeBytes = photo.SizeBytes,
+            CreatedAtUtc = DateTime.UtcNow,
+            ContentSha256Hex = photo.Sha256Hex
+        }));
+        await Db.SaveChangesAsync();
     }
 
     private async Task AddLocationAsync()

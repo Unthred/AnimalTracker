@@ -81,18 +81,21 @@ public sealed class SpeciesCatalogSyncService(
         if (!TryParsePlaceId(regionKey, out var placeId))
             throw new InvalidOperationException("Invalid species region key.");
 
-        if (!forceRefresh)
-        {
-            var hasCache = await db.SpeciesRegionCaches
-                .AsNoTracking()
-                .AnyAsync(x => x.RegionKey == regionKey, cancellationToken);
-            if (hasCache)
-                return new SpeciesSyncResult(regionKey, regionName, UpdatedCount: 0, UsedCache: true);
-        }
+        var hasCache = await db.SpeciesRegionCaches
+            .AsNoTracking()
+            .AnyAsync(x => x.RegionKey == regionKey, cancellationToken);
+        if (hasCache && !forceRefresh)
+            return new SpeciesSyncResult(regionKey, regionName, UpdatedCount: 0, UsedCache: true);
 
         var imported = await TryLoadRegionSpeciesAsync(placeId, cancellationToken);
-        if (imported.Count == 0)
+        var isFallback = imported.Count == 0;
+        if (isFallback)
+        {
+            if (hasCache)
+                throw new InvalidOperationException($"{SourceName} gave no species, so the list has not changed. Try again later.");
+
             imported = GetFallbackCatalog();
+        }
 
         var existingBySourceId = await db.Species
             .Where(x => x.CatalogSource == SourceName && x.CatalogSourceId != null)
@@ -145,7 +148,7 @@ public sealed class SpeciesCatalogSyncService(
                     existingBySourceId[entity.CatalogSourceId] = entity;
                 changedCount++;
             }
-            else
+            else if (!isFallback)
             {
                 var wasChanged = false;
                 wasChanged |= ApplyIfDifferent(entity.ScientificName, item.ScientificName?.Trim(), v => entity.ScientificName = v);

@@ -1,5 +1,6 @@
 using AnimalTracker.Data;
 using AnimalTracker.Services;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -93,5 +94,36 @@ public sealed class WebApplicationIntegrationTests : IClassFixture<AnimalTracker
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var applied = await db.Database.GetAppliedMigrationsAsync();
         Assert.NotEmpty(applied);
+    }
+
+    [Fact]
+    public async Task Locking_a_user_also_ends_the_sign_ins_that_are_open()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var user = new ApplicationUser { UserName = "locked@example.com", Email = "locked@example.com" };
+        Assert.True((await users.CreateAsync(user, "Temp1234!temp")).Succeeded);
+        var stampOfOpenSignIn = await users.GetSecurityStampAsync(user);
+
+        await AdminServiceFor(scope, "another user").LockUserAsync(user.Id);
+
+        Assert.True(await users.IsLockedOutAsync(user));
+        Assert.NotEqual(stampOfOpenSignIn, await users.GetSecurityStampAsync(user));
+    }
+
+    [Fact]
+    public async Task An_administrator_can_not_lock_their_own_account()
+    {
+        using var scope = _factory.Services.CreateScope();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => AdminServiceFor(scope, "me").LockUserAsync("me"));
+    }
+
+    private static AdminUserService AdminServiceFor(IServiceScope scope, string currentUserId) =>
+        ActivatorUtilities.CreateInstance<AdminUserService>(scope.ServiceProvider, new SignedInAs(currentUserId));
+
+    private sealed class SignedInAs(string userId) : ICurrentUserAccessor
+    {
+        public Task<string> GetRequiredUserIdAsync(CancellationToken cancellationToken = default) => Task.FromResult(userId);
     }
 }

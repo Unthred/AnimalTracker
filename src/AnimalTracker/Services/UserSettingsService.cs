@@ -46,7 +46,8 @@ public sealed class UserSettingsService(
         catch (DbUpdateException)
         {
             // Concurrent first-load requests can race and both attempt INSERT.
-            // If another request won, return the row that now exists.
+            // If another request won, return the row that now exists. Without detaching ours, every later save would fail on it.
+            db.Entry(created).State = EntityState.Detached;
             var winner = await db.UserSettings.FirstOrDefaultAsync(x => x.OwnerUserId == userId, cancellationToken);
             if (winner is not null)
                 return winner;
