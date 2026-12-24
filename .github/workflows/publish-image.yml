@@ -1,9 +1,8 @@
 name: Publish container image
 
+# The image is built where it runs: bash ./unraid-update.sh. This starts only by hand, when the owner agrees to a build on
+# GitHub's machines.
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
