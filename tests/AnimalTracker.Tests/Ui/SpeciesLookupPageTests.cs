@@ -19,7 +19,7 @@ public sealed class SpeciesLookupPageTests : BunitTestBase
         using var scope = CreateServiceScope(activeRegionKey: null, activeRegionName: null);
         RegisterServices(scope.ServiceProvider);
 
-        var cut = RenderComponent<AnimalTracker.Components.Pages.Index>();
+        var cut = Render<AnimalTracker.Components.Pages.Index>();
         cut.Markup.Contains("Select a species region in Settings first.", StringComparison.OrdinalIgnoreCase);
     }
 

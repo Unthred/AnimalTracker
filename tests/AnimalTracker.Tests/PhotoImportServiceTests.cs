@@ -69,6 +69,37 @@ public sealed class PhotoImportServiceTests : IClassFixture<SqliteServiceTestFix
         Assert.Equal(0, result.FailedItems);
     }
 
+    [Fact]
+    public async Task RunAsync_imports_the_other_photos_when_one_cannot_be_read()
+    {
+        await using var db = await _fixture.CreateContextAsync();
+        var speciesId = await AddSpeciesInRegionAsync(db, "Fox", "inat-place:1", "Region");
+        var service = await CreateServiceAsync(db, regionKey: "inat-place:1", regionName: "Region");
+        var sightingsBefore = db.Sightings.Count();
+        var broken = new TestBrowserFile("broken.jpg", "image/jpeg", [1, 2, 3, 4]);
+        var good = new TestBrowserFile("good.jpg", "image/jpeg", ExifMetadataServiceTests.PhotoWithPlace());
+
+        var result = await service.RunAsync([broken, good], fallbackSpeciesId: speciesId, locationId: null);
+
+        Assert.Equal((1, 1, 1), (result.CreatedSightings, result.PhotosAttached, result.FailedItems));
+        Assert.Contains("broken.jpg", Assert.Single(result.Errors));
+        Assert.Equal(sightingsBefore + 1, db.Sightings.Count());
+    }
+
+    [Fact]
+    public async Task RunAsync_imports_a_partly_copied_photo_and_says_so()
+    {
+        await using var db = await _fixture.CreateContextAsync();
+        var speciesId = await AddSpeciesInRegionAsync(db, "Fox", "inat-place:1", "Region");
+        var service = await CreateServiceAsync(db, regionKey: "inat-place:1", regionName: "Region");
+        var part = new TestBrowserFile("part.jpg", "image/jpeg", ExifMetadataServiceTests.PhotoWithPlace()[..^6]);
+
+        var result = await service.RunAsync([part], fallbackSpeciesId: speciesId, locationId: null);
+
+        Assert.Equal((1, 0), (result.PhotosAttached, result.FailedItems));
+        Assert.Contains("part.jpg: imported, but part", Assert.Single(result.Errors));
+    }
+
     private async Task<PhotoImportService> CreateServiceAsync(
         ApplicationDbContext db,
         string? regionKey = null,

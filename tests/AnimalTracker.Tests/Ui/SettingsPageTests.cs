@@ -20,7 +20,7 @@ public sealed class SettingsPageTests : BunitTestBase
         await using var scope = await CreateServiceScopeAsync();
         RegisterServices(scope.ServiceProvider);
 
-        var cut = RenderComponent<User>();
+        var cut = Render<User>();
 
         cut.Markup.Contains("User preferences", StringComparison.OrdinalIgnoreCase);
         cut.Markup.Contains("Background image", StringComparison.OrdinalIgnoreCase);

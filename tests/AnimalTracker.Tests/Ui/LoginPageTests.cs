@@ -26,7 +26,7 @@ public sealed class LoginPageTests : BunitTestBase
         var ctx = CreateHttpContext();
         ctx.Request.Method = "POST"; // avoid external signout path
 
-        var cut = RenderComponent<Login>(ps => ps.AddCascadingValue(ctx));
+        var cut = Render<Login>(ps => ps.AddCascadingValue(ctx));
 
         // When configured, we render a bg div with style containing /app/default-auth-image.
         Assert.Contains("/app/default-auth-image", cut.Markup, StringComparison.OrdinalIgnoreCase);

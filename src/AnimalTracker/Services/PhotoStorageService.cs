@@ -1,8 +1,5 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Components.Forms;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Processing;
 
 namespace AnimalTracker.Services;
 
@@ -11,7 +8,8 @@ public sealed record StoredPhoto(
     string OriginalFileName,
     string ContentType,
     long SizeBytes,
-    string Sha256Hex);
+    string Sha256Hex,
+    bool IsIncomplete = false);
 
 public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAccessor currentUser)
 {
@@ -57,7 +55,8 @@ public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAcc
             OriginalFileName: originalName,
             ContentType: "image/jpeg",
             SizeBytes: stored.SizeBytes,
-            Sha256Hex: stored.Sha256Hex);
+            Sha256Hex: stored.Sha256Hex,
+            IsIncomplete: stored.IsIncomplete);
     }
 
     /// <summary>
@@ -98,7 +97,8 @@ public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAcc
             OriginalFileName: originalName,
             ContentType: "image/jpeg",
             SizeBytes: stored.SizeBytes,
-            Sha256Hex: stored.Sha256Hex);
+            Sha256Hex: stored.Sha256Hex,
+            IsIncomplete: stored.IsIncomplete);
     }
 
     public FileStream OpenRead(string storedRelativePath)
@@ -180,7 +180,8 @@ public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAcc
             OriginalFileName: originalName,
             ContentType: "image/jpeg",
             SizeBytes: stored.SizeBytes,
-            Sha256Hex: stored.Sha256Hex);
+            Sha256Hex: stored.Sha256Hex,
+            IsIncomplete: stored.IsIncomplete);
     }
 
     /// <summary>
@@ -220,7 +221,8 @@ public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAcc
             OriginalFileName: originalName,
             ContentType: "image/jpeg",
             SizeBytes: stored.SizeBytes,
-            Sha256Hex: stored.Sha256Hex);
+            Sha256Hex: stored.Sha256Hex,
+            IsIncomplete: stored.IsIncomplete);
     }
 
     private static string? GuessExtension(string contentType) =>
@@ -246,7 +248,7 @@ public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAcc
         };
     }
 
-    private sealed record StoredFileResult(long SizeBytes, string Sha256Hex);
+    private sealed record StoredFileResult(long SizeBytes, string Sha256Hex, bool IsIncomplete);
 
     private static async Task<StoredFileResult> SaveOptimizedJpegAsync(
         IBrowserFile file,
@@ -288,51 +290,26 @@ public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAcc
         var bytes = buffer.ToArray();
         var sourceHash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
-        await using var decodeStream = new MemoryStream(bytes, writable: false);
-        Image image;
+        OptimizedJpeg jpeg;
         try
         {
-            image = await Image.LoadAsync(decodeStream, cancellationToken);
+            jpeg = await Task.Run(
+                () => JpegOptimizer.Optimize(bytes, maxDimensionPx, Math.Clamp(jpegQuality, 40, 95)),
+                cancellationToken);
         }
-        catch (Exception ex)
+        catch (InvalidDataException ex)
         {
             throw new ArgumentException($"Could not read image: {ex.Message}", errorParamName);
-        }
-
-        using var _ = image;
-
-        while (image.Frames.Count > 1)
-            image.Frames.RemoveFrame(1);
-
-        image.Metadata.ExifProfile = null;
-        image.Metadata.IptcProfile = null;
-        image.Metadata.XmpProfile = null;
-
-        var maxSide = Math.Max(image.Width, image.Height);
-        if (maxSide > maxDimensionPx)
-        {
-            image.Mutate(x => x.Resize(new ResizeOptions
-            {
-                Mode = ResizeMode.Max,
-                Size = new Size(maxDimensionPx, maxDimensionPx),
-                Sampler = KnownResamplers.Lanczos3
-            }));
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(absPath)!);
 
         await using var output = new FileStream(absPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 64 * 1024, useAsync: true);
-
-        var encoder = new JpegEncoder
-        {
-            Quality = Math.Clamp(jpegQuality, 40, 95),
-        };
-
-        await image.SaveAsJpegAsync(output, encoder, cancellationToken);
+        await output.WriteAsync(jpeg.Bytes, cancellationToken);
         await output.FlushAsync(cancellationToken);
 
         var size = output.Length;
-        return new StoredFileResult(SizeBytes: size, Sha256Hex: sourceHash);
+        return new StoredFileResult(SizeBytes: size, Sha256Hex: sourceHash, IsIncomplete: jpeg.IsIncomplete);
     }
 
     private static async Task<MemoryStream> ReadAllLimitedAsync(
