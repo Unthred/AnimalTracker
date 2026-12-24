@@ -100,7 +100,8 @@ Persisted paths (from `docker-compose.yml`):
 ### Email delivery
 - If `EMAIL_SMTP_HOST` and `EMAIL_FROM_EMAIL` are set, account confirmation and password reset emails are sent via SMTP.
 - Typical authenticated SMTP setup uses port `587` with `EMAIL_ENABLE_SSL=true`.
-- If SMTP is not configured, the app falls back to showing generated auth links in the UI for local/dev use.
+- If SMTP is not configured, the page shows the link that confirms a new account. A password reset link is written to the app's log instead
+  (`docker logs animaltracker`), because whoever asks for it need not be the account's owner.
 
 ### Admin account
 - If `ANIMALTRACKER_ADMIN_EMAIL` and `ANIMALTRACKER_ADMIN_PASSWORD` are set in `.env`, the admin user is created/ensured on startup.

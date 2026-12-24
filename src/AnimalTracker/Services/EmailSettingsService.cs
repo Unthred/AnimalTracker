@@ -144,7 +144,7 @@ public sealed class EmailSettingsService(
             IsEnabled: false,
             IsConfigured: false,
             UsesStoredSettings: false,
-            Message: "Email delivery is not configured. Auth pages will show generated links instead.");
+            Message: "Email delivery is not configured. The link that confirms an account is shown on the page, and password reset links go to the app's log.");
     }
 
     private async Task<AppSettings> GetOrCreateSettingsAsync(CancellationToken cancellationToken)

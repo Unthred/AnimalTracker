@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using AnimalTracker.Data;
 using AnimalTracker.Services;
 using Microsoft.AspNetCore.Identity;
@@ -125,5 +126,37 @@ public sealed class WebApplicationIntegrationTests : IClassFixture<AnimalTracker
     private sealed class SignedInAs(string userId) : ICurrentUserAccessor
     {
         public Task<string> GetRequiredUserIdAsync(CancellationToken cancellationToken = default) => Task.FromResult(userId);
+    }
+
+    [Fact]
+    public async Task Forgot_password_without_email_gives_every_address_the_same_answer_and_no_link()
+    {
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var user = new ApplicationUser { UserName = "known@example.com", Email = "known@example.com", EmailConfirmed = true };
+            Assert.True((await users.CreateAsync(user, "Temp1234!temp")).Succeeded);
+        }
+
+        var forKnown = await AskForResetAsync("known@example.com");
+        var forUnknown = await AskForResetAsync("unknown@example.com");
+
+        Assert.Contains("This site cannot send email.", forKnown);
+        Assert.Contains("This site cannot send email.", forUnknown);
+        Assert.DoesNotContain("ResetPassword", forKnown);
+    }
+
+    private async Task<string> AskForResetAsync(string email)
+    {
+        var client = _factory.CreateClient(new() { BaseAddress = new Uri("https://localhost") });
+        var page = await client.GetStringAsync("/Account/ForgotPassword");
+        var token = Regex.Match(page, "name=\"__RequestVerificationToken\" value=\"([^\"]+)\"").Groups[1].Value;
+        var answer = await client.PostAsync("/Account/ForgotPassword", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+            ["_handler"] = "forgot-password",
+            ["Input.Email"] = email
+        }));
+        return await answer.Content.ReadAsStringAsync();
     }
 }
