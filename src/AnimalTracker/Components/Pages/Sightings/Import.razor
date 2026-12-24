@@ -162,6 +162,7 @@
             var fallback = model.FallbackSpeciesId;
             result = await Importer.RunAsync(selectedFiles, fallback, locationId, ReportProgressAsync);
             if (result is { CreatedSightings: 1, FirstCreatedSightingId: { } onlyId } &&
+                result.Errors.Count == 0 &&
                 result.FailedItems == 0 &&
                 result.SkippedDuplicates == 0)
                 Nav.NavigateTo($"/sightings/{onlyId}");

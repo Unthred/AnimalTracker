@@ -55,7 +55,8 @@ public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAcc
             OriginalFileName: originalName,
             ContentType: "image/jpeg",
             SizeBytes: stored.SizeBytes,
-            Sha256Hex: stored.Sha256Hex);
+            Sha256Hex: stored.Sha256Hex,
+            IsIncomplete: stored.IsIncomplete);
     }
 
     /// <summary>
@@ -179,7 +180,8 @@ public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAcc
             OriginalFileName: originalName,
             ContentType: "image/jpeg",
             SizeBytes: stored.SizeBytes,
-            Sha256Hex: stored.Sha256Hex);
+            Sha256Hex: stored.Sha256Hex,
+            IsIncomplete: stored.IsIncomplete);
     }
 
     /// <summary>
@@ -219,7 +221,8 @@ public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAcc
             OriginalFileName: originalName,
             ContentType: "image/jpeg",
             SizeBytes: stored.SizeBytes,
-            Sha256Hex: stored.Sha256Hex);
+            Sha256Hex: stored.Sha256Hex,
+            IsIncomplete: stored.IsIncomplete);
     }
 
     private static string? GuessExtension(string contentType) =>
