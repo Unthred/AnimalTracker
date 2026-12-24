@@ -16,7 +16,7 @@ RUN dotnet restore ./src/AnimalTracker/AnimalTracker.csproj -r linux-x64
 COPY ./src/AnimalTracker/ ./src/AnimalTracker/
 RUN npm run build:css --prefix /src
 # Only for this system: otherwise the photo library comes along for Windows and Mac too, about 500 MB.
-RUN dotnet publish ./src/AnimalTracker/AnimalTracker.csproj -c Release -r linux-x64 --self-contained false --no-restore -o /app/publish
+RUN dotnet publish ./src/AnimalTracker/AnimalTracker.csproj -c Release -r linux-x64 --self-contained false -o /app/publish
 
 # Fail fast if publish output is missing Blazor runtime assets.
 RUN test -f /app/publish/wwwroot/_framework/blazor.server.js

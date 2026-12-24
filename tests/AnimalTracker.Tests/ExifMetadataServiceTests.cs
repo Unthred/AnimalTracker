@@ -55,5 +55,19 @@ public sealed class ExifMetadataServiceTests
         Assert.InRange(r.Longitude!.Value, -1.26, -1.24);
     }
 
+    [Fact]
+    public async Task TryExtractAsync_ignores_a_place_that_cannot_exist()
+    {
+        var photo = PhotoWithPlace();
+        byte[] degrees51 = [0, 0, 0, 51, 0, 0, 0, 1];
+        photo[photo.AsSpan().IndexOf(degrees51) + 3] = 95;
+
+        var r = await new ExifMetadataService().TryExtractAsync(new MemoryStream(photo));
+
+        Assert.NotNull(r.CaptureUtc);
+        Assert.Null(r.Latitude);
+        Assert.Null(r.Longitude);
+    }
+
     internal static byte[] PhotoWithPlace() => Convert.FromBase64String(JpegWithExif);
 }

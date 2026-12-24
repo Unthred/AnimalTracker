@@ -36,8 +36,8 @@ public sealed class ExifMetadataService
     private static GeoLocation? TryReadLocation(IReadOnlyList<MetadataExtractor.Directory> directories) =>
         directories.OfType<GpsDirectory>().FirstOrDefault() is { } gps
         && gps.TryGetGeoLocation(out var found)
-        && double.IsFinite(found.Latitude)
-        && double.IsFinite(found.Longitude)
+        && found.Latitude is >= -90 and <= 90
+        && found.Longitude is >= -180 and <= 180
             ? found
             : null;
 

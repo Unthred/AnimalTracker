@@ -86,6 +86,20 @@ public sealed class PhotoImportServiceTests : IClassFixture<SqliteServiceTestFix
         Assert.Equal(sightingsBefore + 1, db.Sightings.Count());
     }
 
+    [Fact]
+    public async Task RunAsync_imports_a_partly_copied_photo_and_says_so()
+    {
+        await using var db = await _fixture.CreateContextAsync();
+        var speciesId = await AddSpeciesInRegionAsync(db, "Fox", "inat-place:1", "Region");
+        var service = await CreateServiceAsync(db, regionKey: "inat-place:1", regionName: "Region");
+        var part = new TestBrowserFile("part.jpg", "image/jpeg", ExifMetadataServiceTests.PhotoWithPlace()[..^6]);
+
+        var result = await service.RunAsync([part], fallbackSpeciesId: speciesId, locationId: null);
+
+        Assert.Equal((1, 0), (result.PhotosAttached, result.FailedItems));
+        Assert.Contains("part.jpg: imported, but part", Assert.Single(result.Errors));
+    }
+
     private async Task<PhotoImportService> CreateServiceAsync(
         ApplicationDbContext db,
         string? regionKey = null,

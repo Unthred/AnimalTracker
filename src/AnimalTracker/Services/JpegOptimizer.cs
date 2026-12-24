@@ -2,6 +2,9 @@ using SkiaSharp;
 
 namespace AnimalTracker.Services;
 
+/// <param name="IsIncomplete">Part of the photo was missing from the file, for example because it was copied only in part.</param>
+public sealed record OptimizedJpeg(byte[] Bytes, bool IsIncomplete);
+
 /// <summary>Turns an uploaded image into a JPEG of limited size without metadata (such as the place it was taken).</summary>
 public static class JpegOptimizer
 {
@@ -9,15 +12,15 @@ public static class JpegOptimizer
     private const long MaxPixels = 150_000_000;
 
     /// <exception cref="InvalidDataException">The bytes are not a readable image, or the picture is too large.</exception>
-    public static byte[] Optimize(byte[] source, int maxDimensionPx, int quality)
+    public static OptimizedJpeg Optimize(byte[] source, int maxDimensionPx, int quality)
     {
-        using var original = Decode(source);
+        using var original = Decode(source, out var isIncomplete);
         using var picture = Flatten(original, FitWithin(original.Width, original.Height, maxDimensionPx));
         using var encoded = picture.Encode(SKEncodedImageFormat.Jpeg, quality);
-        return encoded.ToArray();
+        return new OptimizedJpeg(encoded.ToArray(), isIncomplete);
     }
 
-    private static SKBitmap Decode(byte[] source)
+    private static SKBitmap Decode(byte[] source, out bool isIncomplete)
     {
         using var data = SKData.CreateCopy(source);
         using var codec = SKCodec.Create(data) ?? throw new InvalidDataException("The file is not a supported image.");
@@ -27,7 +30,9 @@ public static class JpegOptimizer
         var bitmap = new SKBitmap(new SKImageInfo(
             codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Premul, SKColorSpace.CreateSrgb()));
         // A photo that was copied only in part keeps the part that is there.
-        if (codec.GetPixels(bitmap.Info, bitmap.GetPixels()) is SKCodecResult.Success or SKCodecResult.IncompleteInput)
+        var result = codec.GetPixels(bitmap.Info, bitmap.GetPixels());
+        isIncomplete = result == SKCodecResult.IncompleteInput;
+        if (isIncomplete || result == SKCodecResult.Success)
         {
             bitmap.SetImmutable(); // so that drawing it needs no second copy in memory
             return bitmap;

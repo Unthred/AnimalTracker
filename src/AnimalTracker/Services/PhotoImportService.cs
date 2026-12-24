@@ -261,7 +261,10 @@ public sealed class PhotoImportService(
 
                 try
                 {
-                    stored.Add((item, await StorePhotoAsync(item, cancellationToken)));
+                    var photo = await StorePhotoAsync(item, cancellationToken);
+                    stored.Add((item, photo));
+                    if (photo.IsIncomplete)
+                        errors.Add($"{item.OriginalFileName}: imported, but part of the photo is missing from the file. Keep the original.");
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -324,6 +327,8 @@ public sealed class PhotoImportService(
                     item.NeedsReview ? PhotoImportItemStatus.NeedsReview : PhotoImportItemStatus.Created,
                     sightingId: sighting.Id));
             }
+
+            await db.SaveChangesAsync(cancellationToken);
         }
 
         batch.Status = PhotoImportBatchStatus.Completed;

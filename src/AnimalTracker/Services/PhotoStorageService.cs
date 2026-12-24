@@ -8,7 +8,8 @@ public sealed record StoredPhoto(
     string OriginalFileName,
     string ContentType,
     long SizeBytes,
-    string Sha256Hex);
+    string Sha256Hex,
+    bool IsIncomplete = false);
 
 public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAccessor currentUser)
 {
@@ -95,7 +96,8 @@ public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAcc
             OriginalFileName: originalName,
             ContentType: "image/jpeg",
             SizeBytes: stored.SizeBytes,
-            Sha256Hex: stored.Sha256Hex);
+            Sha256Hex: stored.Sha256Hex,
+            IsIncomplete: stored.IsIncomplete);
     }
 
     public FileStream OpenRead(string storedRelativePath)
@@ -243,7 +245,7 @@ public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAcc
         };
     }
 
-    private sealed record StoredFileResult(long SizeBytes, string Sha256Hex);
+    private sealed record StoredFileResult(long SizeBytes, string Sha256Hex, bool IsIncomplete);
 
     private static async Task<StoredFileResult> SaveOptimizedJpegAsync(
         IBrowserFile file,
@@ -285,7 +287,7 @@ public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAcc
         var bytes = buffer.ToArray();
         var sourceHash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
-        byte[] jpeg;
+        OptimizedJpeg jpeg;
         try
         {
             jpeg = await Task.Run(
@@ -300,11 +302,11 @@ public sealed class PhotoStorageService(IWebHostEnvironment env, ICurrentUserAcc
         Directory.CreateDirectory(Path.GetDirectoryName(absPath)!);
 
         await using var output = new FileStream(absPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 64 * 1024, useAsync: true);
-        await output.WriteAsync(jpeg, cancellationToken);
+        await output.WriteAsync(jpeg.Bytes, cancellationToken);
         await output.FlushAsync(cancellationToken);
 
         var size = output.Length;
-        return new StoredFileResult(SizeBytes: size, Sha256Hex: sourceHash);
+        return new StoredFileResult(SizeBytes: size, Sha256Hex: sourceHash, IsIncomplete: jpeg.IsIncomplete);
     }
 
     private static async Task<MemoryStream> ReadAllLimitedAsync(

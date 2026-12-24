@@ -15,7 +15,8 @@ public sealed class JpegOptimizerTests
 
         var jpeg = JpegOptimizer.Optimize(Encode(bitmap), maxDimensionPx: 600, quality: 82);
 
-        using var result = SKBitmap.Decode(jpeg);
+        using var result = SKBitmap.Decode(jpeg.Bytes);
+        Assert.False(jpeg.IsIncomplete);
         Assert.Equal((600, 200), (result.Width, result.Height));
         Assert.Equal(SKColors.White, result.GetPixel(300, 100));
     }
@@ -25,7 +26,7 @@ public sealed class JpegOptimizerTests
     {
         var jpeg = JpegOptimizer.Optimize(ExifMetadataServiceTests.PhotoWithPlace(), maxDimensionPx: 600, quality: 82);
 
-        Assert.Empty(ImageMetadataReader.ReadMetadata(new MemoryStream(jpeg)).OfType<GpsDirectory>());
+        Assert.Empty(ImageMetadataReader.ReadMetadata(new MemoryStream(jpeg.Bytes)).OfType<GpsDirectory>());
     }
 
     [Fact]
@@ -37,8 +38,9 @@ public sealed class JpegOptimizerTests
 
         var jpeg = JpegOptimizer.Optimize(whole[..(whole.Length * 3 / 4)], maxDimensionPx: 600, quality: 82);
 
-        using var result = SKBitmap.Decode(jpeg);
+        using var result = SKBitmap.Decode(jpeg.Bytes);
         Assert.Equal((200, 200), (result.Width, result.Height));
+        Assert.True(jpeg.IsIncomplete);
         Assert.InRange(result.GetPixel(100, 5).Red, 240, 255);
         Assert.InRange(result.GetPixel(100, 5).Green, 0, 15);
     }
