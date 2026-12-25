@@ -22,7 +22,7 @@
 
     @if (open)
     {
-        <div class="fixed inset-0 z-[199900]" @onclick="Close">
+        <div class="fixed inset-0 z-[199900]" @onclick="AcceptAndClose">
             <div class="absolute inset-0 bg-black/20"></div>
         </div>
 
@@ -183,12 +183,21 @@
         }
     }
 
-    private void Toggle()
+    private async Task Toggle()
     {
         if (open)
-            Close();
+            await AcceptAndClose();
         else
             open = true;
+    }
+
+    /// <summary>Someone who is done typing can also mean a short date, such as 12/11/25.</summary>
+    private async Task AcceptAndClose()
+    {
+        if (isTyping && TryParseDate(textValue, out var typed))
+            await SetDateAsync(typed.Date);
+
+        Close();
     }
 
     private void Close()
@@ -307,19 +316,20 @@
 
     /// <summary>
     /// Without a year "31/1" is a date too, and would be chosen on the way to "31/11/2025", which is none.
-    /// The limits keep out years at which adding a day or a month fails.
     /// </summary>
     private static bool TryParseFullDate(string value, out DateTime dt) =>
         TryParseDate(value, out dt)
-        && dt.Year is >= 1900 and <= 2200
         && value.Contains(dt.Year.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
     private static bool TryParseDate(string value, out DateTime dt)
     {
         var styles = DateTimeStyles.AllowWhiteSpaces;
-        return DateTime.TryParse(value, CultureInfo.CurrentCulture, styles, out dt)
+        var isDate = DateTime.TryParse(value, CultureInfo.CurrentCulture, styles, out dt)
             || DateTime.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, styles, out dt)
             || DateTime.TryParseExact(value, "dd/MM/yyyy", CultureInfo.InvariantCulture, styles, out dt);
+
+        // At the last years that .NET knows, adding a day or a month fails.
+        return isDate && dt.Year is >= 1900 and <= 2200;
     }
 
     private static string Format(DateTime value) =>
