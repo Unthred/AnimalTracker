@@ -111,7 +111,8 @@ Persisted paths (from `docker-compose.yml`):
 ### Reverse proxy
 Create `animaltracker.yeradonkey.com` in HAProxy and forward to the host port from `.env` (`APP_PORT`, default `8085`).
 Ensure HAProxy forwards:
-- `X-Forwarded-Proto: https`
+- whether the caller used https, as `Forwarded: proto=https` (`option forwarded`) or as `X-Forwarded-Proto: https`.
+  With the second one, remove any `Forwarded` header that the caller sent, because that one counts first
 - `X-Forwarded-For`
 
 Set `PROXY_ADDRESS` in `.env` to the address that the proxy's requests come from. Without it the app doesn't believe these headers, and the

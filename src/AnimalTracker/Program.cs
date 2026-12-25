@@ -154,6 +154,11 @@ using (var scope = app.Services.CreateScope())
 
 // Configure the HTTP request pipeline.
 // Reverse proxy (HAProxy) support: required for correct scheme/IP and Secure cookies.
+app.Use((context, next) =>
+{
+    ProxyHeaders.CopyForwardedProto(context.Request.Headers);
+    return next(context);
+});
 app.UseForwardedHeaders(ProxyHeaders.OptionsFor(app.Configuration[ProxyHeaders.SettingName]));
 
 // Without these lines they would run before the one above, and the way to the sign-in page would begin with http.

@@ -11,10 +11,13 @@ namespace AnimalTracker.Tests;
 public sealed class ProxyHeadersTests(AnimalTrackerWebAppFactory factory) : IClassFixture<AnimalTrackerWebAppFactory>
 {
     [Theory]
-    [InlineData("192.0.2.1", "https")]
-    [InlineData("192.0.2.2", "http")]
-    [InlineData("127.0.0.1", "http")]
-    public async Task Only_the_proxy_is_believed_about_https(string caller, string expectedScheme)
+    [InlineData("192.0.2.1", "X-Forwarded-Proto", "https", "https")]
+    [InlineData("192.0.2.2", "X-Forwarded-Proto", "https", "http")]
+    [InlineData("127.0.0.1", "X-Forwarded-Proto", "https", "http")]
+    [InlineData("192.0.2.1", "Forwarded", "proto=https;for=198.51.100.7", "https")]
+    [InlineData("192.0.2.2", "Forwarded", "proto=https;for=198.51.100.7", "http")]
+    [InlineData("192.0.2.1", "Forwarded", "proto=https;for=203.0.113.9, proto=http;for=198.51.100.7", "http")]
+    public async Task Only_the_proxy_is_believed_about_https(string caller, string header, string value, string expectedScheme)
     {
         using var app = factory.WithWebHostBuilder(builder =>
         {
@@ -22,7 +25,7 @@ public sealed class ProxyHeadersTests(AnimalTrackerWebAppFactory factory) : ICla
             builder.ConfigureTestServices(services => services.AddSingleton<IStartupFilter>(new CallsFrom(IPAddress.Parse(caller))));
         });
         var client = app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
-        client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
+        client.DefaultRequestHeaders.Add(header, value);
 
         var answer = await client.GetAsync("/sightings/new");
 

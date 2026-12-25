@@ -22,7 +22,7 @@
 
     @if (open)
     {
-        <div class="fixed inset-0 z-[199900]" @onclick="Close">
+        <div class="fixed inset-0 z-[199900]" @onclick="AcceptAndClose">
             <div class="absolute inset-0 bg-black/20"></div>
         </div>
 
@@ -98,6 +98,7 @@
     private bool open;
     private DateTime cursorMonth;
     private string textValue = "";
+    private bool isTyping;
     private bool showValidationMessage;
     private string? validationMessage;
 
@@ -109,14 +110,14 @@
     protected override void OnInitialized()
     {
         cursorMonth = new DateTime(EffectiveValue.Year, EffectiveValue.Month, 1);
-        textValue = IsNullableMode && NullableValue is null ? "" : Format(EffectiveValue);
+        textValue = FormattedValue;
     }
 
     protected override void OnParametersSet()
     {
-        var formatted = IsNullableMode && NullableValue is null ? "" : Format(EffectiveValue);
-        if (!string.Equals(textValue, formatted, StringComparison.Ordinal))
-            textValue = formatted;
+        // The text of someone who is still typing stays as it is.
+        if (!isTyping)
+            textValue = FormattedValue;
         cursorMonth = new DateTime(EffectiveValue.Year, EffectiveValue.Month, 1);
     }
 
@@ -136,6 +137,8 @@
         {
         }
     }
+
+    private string FormattedValue => IsNullableMode && NullableValue is null ? "" : Format(EffectiveValue);
 
     private string DisplayText => string.IsNullOrWhiteSpace(textValue) ? Placeholder : textValue;
 
@@ -180,16 +183,34 @@
         }
     }
 
-    private void Toggle()
+    private async Task Toggle()
     {
-        open = !open;
-        showValidationMessage = false;
+        if (open)
+            await AcceptAndClose();
+        else
+            open = true;
+    }
+
+    /// <summary>Someone who is done typing can also mean a short date, such as 12/11/25.</summary>
+    private async Task AcceptAndClose()
+    {
+        if (isTyping && TryParseDate(textValue, out var typed))
+            await SetDateAsync(typed.Date);
+
+        Close();
     }
 
     private void Close()
     {
         open = false;
         showValidationMessage = false;
+        EndTyping();
+    }
+
+    private void EndTyping()
+    {
+        isTyping = false;
+        textValue = FormattedValue;
     }
 
     private void PrevMonth() => cursorMonth = cursorMonth.AddMonths(-1);
@@ -200,13 +221,13 @@
     {
         var v = date.Date;
         await SetDateAsync(v);
-        textValue = Format(v);
         cursorMonth = new DateTime(v.Year, v.Month, 1);
         Close();
     }
 
     private async Task OnTextInput(ChangeEventArgs e)
     {
+        isTyping = true;
         textValue = e.Value?.ToString() ?? "";
         showValidationMessage = false;
 
@@ -216,7 +237,7 @@
             return;
         }
 
-        if (TryParseDate(textValue, out var dt))
+        if (TryParseFullDate(textValue, out var dt))
         {
             await SetDateAsync(dt.Date);
             cursorMonth = new DateTime(dt.Year, dt.Month, 1);
@@ -224,7 +245,7 @@
         else if (!string.IsNullOrWhiteSpace(textValue))
         {
             showValidationMessage = true;
-            validationMessage = "Invalid date.";
+            validationMessage = $"Type the whole date, such as {Format(DateTime.Today)}.";
         }
     }
 
@@ -238,6 +259,10 @@
             Close();
             return;
         }
+
+        // The arrows then move through the text.
+        if (isTyping)
+            return;
 
         var baseDate = EffectiveValue.Date;
         DateTime? next = e.Key switch
@@ -289,12 +314,22 @@
         return string.Join(' ', new[] { baseClass, isSelected ? selected : normal, !isSelected && isToday ? today : "" }.Where(s => !string.IsNullOrWhiteSpace(s)));
     }
 
+    /// <summary>
+    /// Without a year "31/1" is a date too, and would be chosen on the way to "31/11/2025", which is none.
+    /// </summary>
+    private static bool TryParseFullDate(string value, out DateTime dt) =>
+        TryParseDate(value, out dt)
+        && value.Contains(dt.Year.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
     private static bool TryParseDate(string value, out DateTime dt)
     {
         var styles = DateTimeStyles.AllowWhiteSpaces;
-        return DateTime.TryParse(value, CultureInfo.CurrentCulture, styles, out dt)
+        var isDate = DateTime.TryParse(value, CultureInfo.CurrentCulture, styles, out dt)
             || DateTime.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, styles, out dt)
             || DateTime.TryParseExact(value, "dd/MM/yyyy", CultureInfo.InvariantCulture, styles, out dt);
+
+        // At the last years that .NET knows, adding a day or a month fails.
+        return isDate && dt.Year is >= 1900 and <= 2200;
     }
 
     private static string Format(DateTime value) =>

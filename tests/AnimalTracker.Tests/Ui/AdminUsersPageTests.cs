@@ -32,6 +32,22 @@ public sealed class AdminUsersPageTests : BunitTestBase
         Assert.True(deleteButton.HasAttribute("disabled"));
     }
 
+    [Fact]
+    public async Task A_user_is_deleted_only_after_a_second_press()
+    {
+        await using var scope = await CreateServiceScopeAsync(makeAdmin: true);
+        RegisterServices(scope.ServiceProvider);
+        var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        await userManager.CreateAsync(new ApplicationUser { Id = "other", UserName = "other@example.com", Email = "other@example.com" });
+        var cut = Render<Users>();
+
+        await cut.FindAll("button").Single(b => b.TextContent == "Delete…" && !b.HasAttribute("disabled")).ClickAsync(new());
+        Assert.NotNull(await userManager.FindByIdAsync("other"));
+
+        await cut.FindAll("button").Single(b => b.TextContent == "Delete permanently").ClickAsync(new());
+        cut.WaitForAssertion(() => Assert.DoesNotContain("other@example.com", cut.Markup));
+    }
+
     private async Task<AsyncServiceScope> CreateServiceScopeAsync(bool makeAdmin)
     {
         var services = new ServiceCollection();

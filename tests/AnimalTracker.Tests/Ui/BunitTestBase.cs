@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using AnimalTracker.Data;
 using AnimalTracker.Services;
@@ -17,6 +18,9 @@ public abstract class BunitTestBase : BunitContext
     {
         // One second is too short on a busy server. A test that passes doesn't wait longer for it.
         DefaultWaitTimeout = TimeSpan.FromSeconds(15);
+
+        // As in Program.cs. Otherwise the result would depend on whether another test has started the app before.
+        CultureInfo.CurrentCulture = new CultureInfo("en-GB");
 
         Services.AddSingleton<IJSRuntime>(new NoopJsRuntime());
         Services.AddSingleton<AuthenticationStateProvider>(new TestAuthStateProvider(DefaultUserId));
