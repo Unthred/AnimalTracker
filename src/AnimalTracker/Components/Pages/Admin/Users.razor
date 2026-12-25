@@ -70,8 +70,16 @@
 
                         <UIButton Variant="UiButtonVariant.Outline" Size="UiButtonSize.Sm" Class="w-full sm:w-auto" @onclick="() => ResetPasswordAsync(u.Id)">Reset password</UIButton>
 
-                        <UIButton Variant="UiButtonVariant.Danger" Size="UiButtonSize.Sm" Class="w-full sm:w-auto" Disabled="@(u.IsAdmin)" title="@(u.IsAdmin ? "Don't delete admin users." : "")"
-                                  @onclick="() => DeleteAsync(u.Id)">Delete</UIButton>
+                        @if (deletingUserId == u.Id)
+                        {
+                            <UIButton Variant="UiButtonVariant.Outline" Size="UiButtonSize.Sm" Class="w-full sm:w-auto" @onclick="() => deletingUserId = null">Cancel</UIButton>
+                            <UIButton Variant="UiButtonVariant.Danger" Size="UiButtonSize.Sm" Class="w-full sm:w-auto" @onclick="() => DeleteAsync(u.Id)">Delete permanently</UIButton>
+                        }
+                        else
+                        {
+                            <UIButton Variant="UiButtonVariant.Danger" Size="UiButtonSize.Sm" Class="w-full sm:w-auto" Disabled="@(u.IsAdmin)" title="@(u.IsAdmin ? "Don't delete admin users." : "")"
+                                      @onclick="() => deletingUserId = u.Id">Delete…</UIButton>
+                        }
                     </div>
                 </li>
             }
@@ -121,6 +129,7 @@
     private bool loading = true;
     private string? message;
     private List<AdminUserRow> users = [];
+    private string? deletingUserId;
     private bool hasAuthImage;
     private long authImageStamp;
     private readonly Model model = new();
@@ -210,6 +219,7 @@
     private async Task DeleteAsync(string userId)
     {
         message = null;
+        deletingUserId = null;
         try
         {
             await AdminUsers.DeleteUserAsync(userId);

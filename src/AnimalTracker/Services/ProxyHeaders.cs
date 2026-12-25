@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Primitives;
 
 namespace AnimalTracker.Services;
 
@@ -30,4 +31,23 @@ public static class ProxyHeaders
         options.KnownProxies.Add(proxy);
         return options;
     }
+
+    /// <summary>
+    /// Puts the "proto" of the standard Forwarded header, which HAProxy sends, into X-Forwarded-Proto, the only one that ASP.NET reads.
+    /// ASP.NET then decides as usual whether the caller is believed.
+    /// </summary>
+    public static void CopyForwardedProto(IHeaderDictionary headers)
+    {
+        if (ForwardedProto(headers["Forwarded"]) is { } proto)
+            headers["X-Forwarded-Proto"] = proto;
+    }
+
+    // Each proxy adds its part at the end, so only the last part is from ours. A caller can have sent the others.
+    private static string? ForwardedProto(StringValues forwarded) =>
+        forwarded.LastOrDefault()?
+            .Split(',')[^1]
+            .Split(';', StringSplitOptions.TrimEntries)
+            .Where(pair => pair.StartsWith("proto=", StringComparison.OrdinalIgnoreCase))
+            .Select(pair => pair["proto=".Length..].Trim('"'))
+            .FirstOrDefault();
 }
