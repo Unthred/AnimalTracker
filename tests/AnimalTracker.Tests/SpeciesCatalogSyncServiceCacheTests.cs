@@ -37,12 +37,10 @@ public sealed class SpeciesCatalogSyncServiceCacheTests : IClassFixture<SqliteSe
     }
 
     [Fact]
-    public async Task SyncRegionAsync_force_refresh_rebuilds_cache_using_fallback_when_http_fails()
+    public async Task SyncRegionAsync_force_refresh_keeps_the_list_when_http_fails()
     {
         await using var db = await _fixture.CreateContextAsync();
-
-        var handler = new CountingHttpMessageHandler { AlwaysThrow = true };
-        var (appSettings, http) = CreateDeps(db, handler);
+        var (appSettings, http) = CreateDeps(db, new CountingHttpMessageHandler { AlwaysThrow = true });
         var svc = new SpeciesCatalogSyncService(db, appSettings, http, NullLogger<SpeciesCatalogSyncService>.Instance);
 
         var oldSpeciesId = await AddSpeciesAsync(db, "Old");
@@ -55,39 +53,28 @@ public sealed class SpeciesCatalogSyncServiceCacheTests : IClassFixture<SqliteSe
         });
         await db.SaveChangesAsync();
 
-        var before = await db.SpeciesRegionCaches.CountAsync(x => x.RegionKey == "inat-place:2");
-        Assert.Equal(1, before);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => svc.SyncRegionAsync("inat-place:2", "Region", forceRefresh: true));
 
-        var result = await svc.SyncRegionAsync("inat-place:2", "Region", forceRefresh: true);
-
-        Assert.False(result.UsedCache);
-        Assert.True(result.UpdatedCount > 0);
-        var after = await db.SpeciesRegionCaches.CountAsync(x => x.RegionKey == "inat-place:2");
-        Assert.True(after > 0);
-        Assert.True(handler.CallCount > 0);
+        var kept = await db.SpeciesRegionCaches.Where(x => x.RegionKey == "inat-place:2").Select(x => x.SpeciesId).ToListAsync();
+        Assert.Equal([oldSpeciesId], kept);
     }
 
     [Fact]
-    public async Task SyncRegionAsync_is_idempotent_with_fallback_catalog()
+    public async Task SyncRegionAsync_fallback_list_does_not_overwrite_known_species()
     {
         await using var db = await _fixture.CreateContextAsync();
-
-        var handler = new CountingHttpMessageHandler { AlwaysThrow = true };
-        var (appSettings, http) = CreateDeps(db, handler);
+        var (appSettings, http) = CreateDeps(db, new CountingHttpMessageHandler { AlwaysThrow = true });
         var svc = new SpeciesCatalogSyncService(db, appSettings, http, NullLogger<SpeciesCatalogSyncService>.Instance);
 
-        var first = await svc.SyncRegionAsync("inat-place:3", "Region", forceRefresh: true);
-        var speciesCountAfterFirst = await db.Species.CountAsync();
-        var cacheCountAfterFirst = await db.SpeciesRegionCaches.CountAsync(x => x.RegionKey == "inat-place:3");
+        await db.Species.Where(x => x.Name == "Badger").ExecuteDeleteAsync();
+        db.Species.Add(new Species { Name = "Badger", ImageUrl = "https://example.test/badger.jpg", CatalogSourceId = "56829" });
+        await db.SaveChangesAsync();
 
-        var second = await svc.SyncRegionAsync("inat-place:3", "Region", forceRefresh: true);
-        var speciesCountAfterSecond = await db.Species.CountAsync();
-        var cacheCountAfterSecond = await db.SpeciesRegionCaches.CountAsync(x => x.RegionKey == "inat-place:3");
+        await svc.SyncRegionAsync("inat-place:3", "Region");
 
-        Assert.False(first.UsedCache);
-        Assert.False(second.UsedCache);
-        Assert.Equal(speciesCountAfterFirst, speciesCountAfterSecond);
-        Assert.Equal(cacheCountAfterFirst, cacheCountAfterSecond);
+        var badger = await db.Species.AsNoTracking().SingleAsync(x => x.Name == "Badger");
+        Assert.Equal(("https://example.test/badger.jpg", "56829"), (badger.ImageUrl, badger.CatalogSourceId));
+        Assert.Equal(7, await db.SpeciesRegionCaches.CountAsync(x => x.RegionKey == "inat-place:3"));
     }
 
     private (AppSettingsService AppSettings, TestHttpClientFactory Http) CreateDeps(ApplicationDbContext db, CountingHttpMessageHandler handler)
