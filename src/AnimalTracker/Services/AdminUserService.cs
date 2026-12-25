@@ -165,10 +165,10 @@ public sealed class AdminUserService(
 
     private static string GeneratePassword()
     {
-        // 20 chars base64-ish: strong enough and easy to paste.
+        // 20 random characters are strong enough and easy to paste. The ending has every kind of character that the password rules ask for.
         Span<byte> bytes = stackalloc byte[15];
         RandomNumberGenerator.Fill(bytes);
-        return Convert.ToBase64String(bytes).Replace("+", "A").Replace("/", "b");
+        return Convert.ToBase64String(bytes).Replace("+", "A").Replace("/", "b") + "-Aa1";
     }
 }
 

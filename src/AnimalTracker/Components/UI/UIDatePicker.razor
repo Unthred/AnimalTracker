@@ -98,6 +98,7 @@
     private bool open;
     private DateTime cursorMonth;
     private string textValue = "";
+    private bool isTyping;
     private bool showValidationMessage;
     private string? validationMessage;
 
@@ -109,14 +110,14 @@
     protected override void OnInitialized()
     {
         cursorMonth = new DateTime(EffectiveValue.Year, EffectiveValue.Month, 1);
-        textValue = IsNullableMode && NullableValue is null ? "" : Format(EffectiveValue);
+        textValue = FormattedValue;
     }
 
     protected override void OnParametersSet()
     {
-        var formatted = IsNullableMode && NullableValue is null ? "" : Format(EffectiveValue);
-        if (!string.Equals(textValue, formatted, StringComparison.Ordinal))
-            textValue = formatted;
+        // "1/2" is a date already. Written out in full it would get in the way of someone who is still typing the year.
+        if (!isTyping)
+            textValue = FormattedValue;
         cursorMonth = new DateTime(EffectiveValue.Year, EffectiveValue.Month, 1);
     }
 
@@ -136,6 +137,8 @@
         {
         }
     }
+
+    private string FormattedValue => IsNullableMode && NullableValue is null ? "" : Format(EffectiveValue);
 
     private string DisplayText => string.IsNullOrWhiteSpace(textValue) ? Placeholder : textValue;
 
@@ -182,14 +185,23 @@
 
     private void Toggle()
     {
-        open = !open;
-        showValidationMessage = false;
+        if (open)
+            Close();
+        else
+            open = true;
     }
 
     private void Close()
     {
         open = false;
         showValidationMessage = false;
+        EndTyping();
+    }
+
+    private void EndTyping()
+    {
+        isTyping = false;
+        textValue = FormattedValue;
     }
 
     private void PrevMonth() => cursorMonth = cursorMonth.AddMonths(-1);
@@ -200,13 +212,13 @@
     {
         var v = date.Date;
         await SetDateAsync(v);
-        textValue = Format(v);
         cursorMonth = new DateTime(v.Year, v.Month, 1);
         Close();
     }
 
     private async Task OnTextInput(ChangeEventArgs e)
     {
+        isTyping = true;
         textValue = e.Value?.ToString() ?? "";
         showValidationMessage = false;
 
@@ -255,7 +267,7 @@
         {
             var nextDate = next.Value.Date;
             await SetDateAsync(nextDate);
-            textValue = Format(nextDate);
+            EndTyping();
             cursorMonth = new DateTime(nextDate.Year, nextDate.Month, 1);
         }
     }
