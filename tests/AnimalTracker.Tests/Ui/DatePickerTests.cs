@@ -6,8 +6,11 @@ namespace AnimalTracker.Tests.Ui;
 
 public sealed class DatePickerTests : BunitTestBase
 {
-    [Fact]
-    public void A_date_can_be_typed_character_by_character()
+    [Theory]
+    [InlineData("12/11/2025", "2025-11-12")]
+    [InlineData("31/11/2025", null)]
+    [InlineData("31/12/9999", null)]
+    public void Only_a_whole_date_is_chosen_while_typing(string typed, string? expected)
     {
         DateTime? chosen = null;
         IRenderedComponent<UIDatePicker>? picker = null;
@@ -20,9 +23,9 @@ public sealed class DatePickerTests : BunitTestBase
             }));
         picker.Find("button").Click();
 
-        foreach (var character in "12/11/2025")
+        foreach (var character in typed)
             picker.Find("input").Input(picker.Find("input").GetAttribute("value") + character);
 
-        Assert.Equal(new DateTime(2025, 11, 12), chosen);
+        Assert.Equal(expected, chosen?.ToString("yyyy-MM-dd"));
     }
 }

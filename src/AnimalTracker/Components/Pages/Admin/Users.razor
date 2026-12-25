@@ -72,8 +72,9 @@
 
                         @if (deletingUserId == u.Id)
                         {
-                            <UIButton Variant="UiButtonVariant.Outline" Size="UiButtonSize.Sm" Class="w-full sm:w-auto" @onclick="() => deletingUserId = null">Cancel</UIButton>
                             <UIButton Variant="UiButtonVariant.Danger" Size="UiButtonSize.Sm" Class="w-full sm:w-auto" @onclick="() => DeleteAsync(u.Id)">Delete permanently</UIButton>
+                            @* Last, where "Delete…" was, so that a double press deletes nobody. *@
+                            <UIButton Variant="UiButtonVariant.Outline" Size="UiButtonSize.Sm" Class="w-full sm:w-auto" @onclick="() => deletingUserId = null">Cancel</UIButton>
                         }
                         else
                         {

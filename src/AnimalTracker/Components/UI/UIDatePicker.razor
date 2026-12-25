@@ -115,7 +115,7 @@
 
     protected override void OnParametersSet()
     {
-        // "1/2" is a date already. Written out in full it would get in the way of someone who is still typing the year.
+        // The text of someone who is still typing stays as it is.
         if (!isTyping)
             textValue = FormattedValue;
         cursorMonth = new DateTime(EffectiveValue.Year, EffectiveValue.Month, 1);
@@ -228,7 +228,7 @@
             return;
         }
 
-        if (TryParseDate(textValue, out var dt))
+        if (TryParseFullDate(textValue, out var dt))
         {
             await SetDateAsync(dt.Date);
             cursorMonth = new DateTime(dt.Year, dt.Month, 1);
@@ -236,7 +236,7 @@
         else if (!string.IsNullOrWhiteSpace(textValue))
         {
             showValidationMessage = true;
-            validationMessage = "Invalid date.";
+            validationMessage = $"Type the whole date, such as {Format(DateTime.Today)}.";
         }
     }
 
@@ -250,6 +250,10 @@
             Close();
             return;
         }
+
+        // The arrows then move through the text.
+        if (isTyping)
+            return;
 
         var baseDate = EffectiveValue.Date;
         DateTime? next = e.Key switch
@@ -267,7 +271,7 @@
         {
             var nextDate = next.Value.Date;
             await SetDateAsync(nextDate);
-            EndTyping();
+            textValue = Format(nextDate);
             cursorMonth = new DateTime(nextDate.Year, nextDate.Month, 1);
         }
     }
@@ -300,6 +304,15 @@
 
         return string.Join(' ', new[] { baseClass, isSelected ? selected : normal, !isSelected && isToday ? today : "" }.Where(s => !string.IsNullOrWhiteSpace(s)));
     }
+
+    /// <summary>
+    /// Without a year "31/1" is a date too, and would be chosen on the way to "31/11/2025", which is none.
+    /// The limits keep out years at which adding a day or a month fails.
+    /// </summary>
+    private static bool TryParseFullDate(string value, out DateTime dt) =>
+        TryParseDate(value, out dt)
+        && dt.Year is >= 1900 and <= 2200
+        && value.Contains(dt.Year.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
     private static bool TryParseDate(string value, out DateTime dt)
     {
