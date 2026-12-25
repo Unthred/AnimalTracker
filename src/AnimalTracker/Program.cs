@@ -9,7 +9,6 @@ using AnimalTracker.Services;
 using AnimalTracker.State;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.Options;
 using System.Globalization;
@@ -155,14 +154,12 @@ using (var scope = app.Services.CreateScope())
 
 // Configure the HTTP request pipeline.
 // Reverse proxy (HAProxy) support: required for correct scheme/IP and Secure cookies.
-app.UseForwardedHeaders(new ForwardedHeadersOptions
-{
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
-    // In homelab/reverse-proxy setups we typically want to trust the proxy chain.
-    // Restrict KnownNetworks/KnownProxies if you have static proxy IPs.
-    KnownIPNetworks = { },
-    KnownProxies = { }
-});
+app.UseForwardedHeaders(ProxyHeaders.OptionsFor(app.Configuration[ProxyHeaders.SettingName]));
+
+// Without these lines they would run before the one above, and the way to the sign-in page would begin with http.
+app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.UseRequestLocalization();
 if (app.Environment.IsDevelopment())

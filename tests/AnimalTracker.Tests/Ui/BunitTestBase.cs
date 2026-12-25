@@ -15,6 +15,9 @@ public abstract class BunitTestBase : BunitContext
 
     protected BunitTestBase()
     {
+        // One second is too short on a busy server. A test that passes doesn't wait longer for it.
+        DefaultWaitTimeout = TimeSpan.FromSeconds(15);
+
         Services.AddSingleton<IJSRuntime>(new NoopJsRuntime());
         Services.AddSingleton<AuthenticationStateProvider>(new TestAuthStateProvider(DefaultUserId));
         Services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor());

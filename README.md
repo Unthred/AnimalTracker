@@ -114,4 +114,8 @@ Ensure HAProxy forwards:
 - `X-Forwarded-Proto: https`
 - `X-Forwarded-For`
 
+Set `PROXY_ADDRESS` in `.env` to the address that the proxy's requests come from. Without it the app doesn't believe these headers, and the
+links that it makes begin with `http`. A container made on Unraid's Docker page doesn't read `.env`: add the variable
+`AnimalTracker__ProxyAddress` there instead.
+
 

@@ -10,6 +10,7 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       AnimalTracker__AdminEmail: ${ANIMALTRACKER_ADMIN_EMAIL:-}
       AnimalTracker__AdminPassword: ${ANIMALTRACKER_ADMIN_PASSWORD:-}
+      AnimalTracker__ProxyAddress: ${PROXY_ADDRESS:-}
       Email__Host: ${EMAIL_SMTP_HOST:-}
       Email__Port: ${EMAIL_SMTP_PORT:-587}
       Email__UserName: ${EMAIL_SMTP_USERNAME:-}
